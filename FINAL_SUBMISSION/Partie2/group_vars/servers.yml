@@ -1,0 +1,18 @@
+---
+# Server configuration
+ssh_port: 22
+server_domain: "vmi2924532.contaboserver.net"
+server_ip: "37.60.250.220"
+
+# Email configuration (example - would need real SMTP)
+smtp_server: "smtp.gmail.com"
+smtp_port: 587
+email_from: "inf361-admin@univ-yaounde.cm"
+
+# Security settings
+default_shell: "/bin/bash"
+disk_quota_gb: 15
+memory_limit_percent: 20
+
+# User group
+student_group: "students-inf-361"

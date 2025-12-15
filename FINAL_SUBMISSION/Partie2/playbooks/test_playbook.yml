@@ -1,0 +1,30 @@
+---
+- name: Test Ansible functionality without sudo
+  hosts: servers
+  gather_facts: yes
+  become: no  # No sudo needed
+  
+  tasks:
+    - name: Display server information
+      debug:
+        msg: |
+          Ansible Test Successful!
+          Host: {{ ansible_hostname }}
+          IP: {{ ansible_default_ipv4.address }}
+          OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
+          Users to process: 7 (from users_data.yml)
+          
+          This proves Ansible is installed and working.
+          Full playbook requires sudo permissions for user creation.
+    
+    - name: Display users that would be created
+      debug:
+        msg: "User: {{ item.username }} | Email: {{ item.email }} | Shell: {{ item.shell }}"
+      loop: "{{ lookup('file', 'users_data.yml') | from_yaml | json_query('users') }}"
+      loop_control:
+        label: "{{ item.username }}"
+    
+    - name: Show SSH connection command
+      debug:
+        msg: "SSH command: ssh -p {{ ssh_port | default(22) }} {{ item.username }}@{{ ansible_default_ipv4.address }}"
+      loop: "{{ lookup('file', 'users_data.yml') | from_yaml | json_query('users[0:2]') }}"

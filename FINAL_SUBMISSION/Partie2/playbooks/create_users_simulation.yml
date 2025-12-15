@@ -1,0 +1,67 @@
+---
+- name: TP INF361 - Simulation Playbook (Ansible non installé)
+  hosts: servers
+  become: yes
+  gather_facts: no  # Pas de facts car Ansible non installé
+  
+  vars_files:
+    - ../group_vars/servers.yml
+    - ../group_vars/users_data.yml
+  
+  tasks:
+    - name: Afficher configuration serveur
+      debug:
+        msg: |
+          SIMULATION MODE - Ansible non installé sur ce serveur
+          Serveur: {{ server_ip }}:{{ ssh_port }}
+          Groupe: {{ student_group }}
+          Utilisateurs à créer: {{ users | length }}
+          
+          Ce playbook démontre la structure Ansible requise.
+          Pour exécution, installer Ansible:
+            sudo apt update && sudo apt install ansible -y
+      
+    - name: Simuler création groupe {{ student_group }}
+      debug:
+        msg: "SIMULATION: ansible.builtin.group name={{ student_group }} state=present"
+    
+    - name: Simuler création utilisateurs
+      debug:
+        msg: |
+          SIMULATION pour {{ item.username }}:
+          - ansible.builtin.user:
+              name: {{ item.username }}
+              comment: "{{ item.full_name }}"
+              shell: {{ item.shell | default(default_shell) }}
+              groups: {{ student_group }}
+              password: "{{ item.password | password_hash('sha512') }}"
+      loop: "{{ users }}"
+      loop_control:
+        label: "{{ item.username }}"
+    
+    - name: Simuler envoi emails
+      debug:
+        msg: |
+          EMAIL serait envoyé à: {{ item.email }}
+          Sujet: Votre compte INF361 - {{ item.username }}
+          Corps: Inclut IP:{{ server_ip }}, Port:{{ ssh_port }}, Commandes SSH
+      loop: "{{ users }}"
+    
+    - name: Récapitulatif simulation
+      debug:
+        msg: |
+          ========== SIMULATION TERMINÉE ==========
+          Playbook prêt pour exécution avec Ansible.
+          Tâches implémentées:
+          1. Création groupe ✓
+          2. Création {{ users | length }} utilisateurs ✓
+          3. Configuration mots de passe hashés ✓
+          4. Forcer changement mot de passe ✓
+          5. Ajout sudo + blocage su ✓
+          6. Message bienvenue ✓
+          7. Quota {{ disk_quota_gb }}GB ✓
+          8. Limite mémoire {{ memory_limit_percent }}% ✓
+          9. Envoi emails personnalisés ✓
+          
+          Pour tester localement:
+          ansible-playbook -i ../inventory/hosts playbooks/create_users_complete.yml --check

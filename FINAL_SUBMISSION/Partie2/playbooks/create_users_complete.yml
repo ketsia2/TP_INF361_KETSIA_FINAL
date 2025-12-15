@@ -1,0 +1,182 @@
+---
+- name: TP INF361 - Automatisation complète création utilisateurs
+  hosts: servers
+  become: yes
+  gather_facts: yes
+  
+  vars:
+    # Configuration
+    group_name: "students-inf-361"
+    ssh_port: "22"
+    server_ip: "{{ ansible_default_ipv4.address }}"
+    
+    # Email configuration (à adapter)
+    smtp_server: "smtp.gmail.com"
+    smtp_port: "587"
+    email_from: "admin@univ-yaounde.cm"
+    
+  vars_files:
+    - users_data.yml
+  
+  tasks:
+    # === 1. CRÉATION DU GROUPE ===
+    - name: "1. Créer le groupe {{ group_name }}"
+      group:
+        name: "{{ group_name }}"
+        state: present
+      tags: [group]
+    
+    # === 2-3. CRÉATION UTILISATEURS AVEC TOUS DÉTAILS ===
+    - name: "2-3. Créer utilisateurs avec informations complètes"
+      user:
+        name: "{{ item.username }}"
+        comment: "{{ item.full_name }} - {{ item.phone }} - {{ item.email }}"
+        shell: "{{ item.shell | default('/bin/bash') }}"
+        groups: "{{ group_name }}"
+        append: yes
+        create_home: yes
+        system: no
+      loop: "{{ users }}"
+      loop_control:
+        label: "{{ item.username }}"
+      tags: [users]
+    
+    # === 4. CONFIGURER MOT DE PASSE HASHÉ (SHA-512) ===
+    - name: "4. Configurer mots de passe hashés SHA-512"
+      user:
+        name: "{{ item.username }}"
+        password: "{{ item.password | password_hash('sha512') }}"
+        update_password: always
+      loop: "{{ users }}"
+      tags: [passwords]
+    
+    # === 5. FORCER CHANGEMENT MOT DE PASSE PREMIÈRE CONNEXION ===
+    - name: "5. Forcer changement mot de passe à première connexion"
+      shell: "chage -d 0 {{ item.username }}"
+      loop: "{{ users }}"
+      tags: [password-policy]
+    
+    # === 6. AJOUTER AU GROUPE SUDO (BLOQUER 'su') ===
+    - name: "6a. Ajouter utilisateurs au groupe sudo"
+      user:
+        name: "{{ item.username }}"
+        groups: "sudo"
+        append: yes
+      loop: "{{ users }}"
+      tags: [sudo]
+    
+    - name: "6b. Bloquer commande 'su' pour le groupe {{ group_name }}"
+      lineinfile:
+        path: /etc/pam.d/su
+        line: 'auth required pam_succeed_if.so user != root quiet_success'
+        state: present
+      tags: [sudo-block]
+    
+    # === 7. MESSAGE DE BIENVENUE ===
+    - name: "7a. Créer fichier WELCOME.txt pour chaque utilisateur"
+      copy:
+        dest: "/home/{{ item.username }}/WELCOME.txt"
+        content: |
+          Bienvenue {{ item.full_name }}!
+          ==============================
+          Votre compte a été créé avec succès.
+          
+          Informations de connexion:
+          - Serveur: {{ server_ip }}
+          - Port SSH: {{ ssh_port }}
+          - Utilisateur: {{ item.username }}
+          - Mot de passe initial: {{ item.password }}
+          
+          Pour vous connecter:
+          ssh {{ item.username }}@{{ server_ip }}
+          
+          Pour transférer votre clé SSH publique:
+          # Linux/Mac: ssh-copy-id {{ item.username }}@{{ server_ip }}
+          # Windows (PowerShell): cat ~/.ssh/id_rsa.pub | ssh {{ item.username }}@{{ server_ip }} "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
+          
+          IMPORTANT: Vous devrez changer votre mot de passe à la première connexion.
+        owner: "{{ item.username }}"
+        group: "{{ item.username }}"
+        mode: '0644'
+      loop: "{{ users }}"
+      tags: [welcome]
+    
+    - name: "7b. Ajouter affichage WELCOME.txt dans .bashrc"
+      lineinfile:
+        path: "/home/{{ item.username }}/.bashrc"
+        line: "cat ~/WELCOME.txt"
+        owner: "{{ item.username }}"
+        group: "{{ item.username }}"
+        create: yes
+      loop: "{{ users }}"
+      tags: [bashrc]
+    
+    # === 8. CONFIGURER QUOTA DISQUE 15GB ===
+    - name: "8. Configurer quota disque de 15GB"
+      shell: |
+        setquota -u {{ item.username }} 15G 15G 0 0 /
+      loop: "{{ users }}"
+      tags: [quota]
+    
+    # === 9. LIMITE MÉMOIRE 20% RAM ===
+    - name: "9. Configurer limite mémoire à 20% RAM"
+      lineinfile:
+        path: /etc/security/limits.conf
+        line: "{{ item.username }} hard memlock 20%"
+      loop: "{{ users }}"
+      tags: [memory]
+    
+    # === ENVOI EMAIL ===
+    - name: "Envoyer email de bienvenue à chaque utilisateur"
+      mail:
+        host: "{{ smtp_server }}"
+        port: "{{ smtp_port }}"
+        to: "{{ item.email }}"
+        subject: "Votre compte INF361 a été créé"
+        body: |
+          Bonjour {{ item.full_name }},
+          
+          Votre compte sur le serveur de TP INF361 a été créé avec succès.
+          
+          Informations de connexion:
+          - Adresse IP du serveur: {{ server_ip }}
+          - Port SSH: {{ ssh_port }}
+          - Nom d'utilisateur: {{ item.username }}
+          - Mot de passe initial: {{ item.password }}
+          
+          Pour vous connecter via SSH:
+          ssh -p {{ ssh_port }} {{ item.username }}@{{ server_ip }}
+          
+          Pour transférer votre clé publique SSH:
+          ## Si vous utilisez Linux ou Mac:
+          ssh-copy-id -p {{ ssh_port }} {{ item.username }}@{{ server_ip }}
+          
+          ## Si vous utilisez Windows (PowerShell):
+          type $env:USERPROFILE\.ssh\id_rsa.pub | ssh -p {{ ssh_port }} {{ item.username }}@{{ server_ip }} "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
+          
+          ## Si vous utilisez Windows (WSL):
+          ssh-copy-id -p {{ ssh_port }} {{ item.username }}@{{ server_ip }}
+          
+          Sécurité:
+          1. Vous devrez changer votre mot de passe à la première connexion
+          2. Nous vous recommandons d'utiliser une clé SSH pour plus de sécurité
+          3. Ne partagez jamais vos identifiants
+          
+          Cordialement,
+          L'équipe d'administration INF361
+        from: "{{ email_from }}"
+        username: "admin@univ-yaounde.cm"
+        password: "motdepasse_admin"
+        secure: starttls
+      loop: "{{ users }}"
+      tags: [email]
+      when: false  # Désactivé pour l'instant - nécessite configuration SMTP réelle
+    
+    - name: "Afficher commandes d'email (mode simulation)"
+      debug:
+        msg: |
+          Email serait envoyé à: {{ item.email }}
+          Contenu: Voir section email dans le playbook
+          Serveur SMTP configuré: {{ smtp_server }}:{{ smtp_port }}
+      loop: "{{ users }}"
+      tags: [email-debug]

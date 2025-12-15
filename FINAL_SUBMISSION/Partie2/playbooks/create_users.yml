@@ -1,0 +1,37 @@
+---
+- name: TP INF361 - Automatisation création utilisateurs avec Ansible
+  hosts: servers
+  become: yes
+  gather_facts: yes
+  
+  vars:
+    group_name: "students-inf-361"
+    ssh_port: "22"
+    server_ip: "{{ ansible_default_ipv4.address }}"
+    users_file: "users.txt"
+    
+  tasks:
+    - name: Lire le fichier users.txt
+      slurp:
+        src: "{{ users_file }}"
+      register: users_content
+      changed_when: false
+    
+    - name: Parser le contenu de users.txt
+      set_fact:
+        users_list: "{{ users_content.content | b64decode | split('\n') | select('match', '^[^#]') | list }}"
+      changed_when: false
+    
+    - name: Créer le groupe principal
+      group:
+        name: "{{ group_name }}"
+        state: present
+        system: no
+    
+    - name: Afficher informations pour débogage
+      debug:
+        msg: "Playbook prêt pour création utilisateurs. Serveur: {{ server_ip }}, Port SSH: {{ ssh_port }}"
+    
+    - name: TODO - Ajouter tâches de création utilisateurs
+      debug:
+        msg: "À implémenter: Création utilisateurs avec toutes les exigences du TP"

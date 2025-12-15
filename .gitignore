@@ -1,0 +1,27 @@
+# Fichiers sensibles
+*.tfstate
+*.tfstate.backup
+*.tfvars
+terraform.tfvars
+passwords_plain.txt
+*.pem
+*.key
+*.cert
+*.log
+
+# Ansible
+*.retry
+.vault_pass
+
+# Python
+__pycache__/
+*.pyc
+.env
+venv/
+
+# Système
+.DS_Store
+Thumbs.db
+
+# Terraform
+.terraform/
